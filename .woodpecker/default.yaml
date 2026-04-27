@@ -1,0 +1,110 @@
+when:
+  - event: [push, tag, pull_request, manual]
+
+variables:
+  - &go_env
+    GOMODCACHE: /go/pkg/mod
+    GOCACHE: /go/pkg/cache
+  - &go_volumes
+    - go-pkg:/go/pkg
+  - &release_when
+    - event: push
+      branch: [main, avro]
+    - event: tag
+    - event: manual
+
+clone:
+  git:
+    image: woodpeckerci/plugin-git
+    settings:
+      tags: true
+
+steps:
+  - name: test
+    image: golang:1.26
+    pull: true
+    depends_on: []
+    environment: *go_env
+    volumes: *go_volumes
+    commands:
+      - ./scripts/download-test-geoip
+      - go test -v ./...
+      - go build ./...
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 128Mi
+          limits:
+            cpu: 2000m
+            memory: 2Gi
+
+  - name: goreleaser
+    image: golang:1.26
+    pull: true
+    depends_on: [test]
+    environment:
+      <<: *go_env
+      DRONE_TAG: ${CI_COMMIT_TAG}
+      DRONE_BUILD_NUMBER: ${CI_PIPELINE_NUMBER}
+    volumes: *go_volumes
+    commands:
+      - git status
+      - ./scripts/run-goreleaser
+      - echo Done
+    when: *release_when
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            cpu: 4000m
+            memory: 512Mi
+          limits:
+            cpu: 10000m
+            memory: 4Gi
+
+  - name: upload
+    image: woodpeckerci/plugin-s3
+    depends_on: [goreleaser]
+    when: *release_when
+    settings:
+      access_key:
+        from_secret: s3_access_key
+      secret_key:
+        from_secret: s3_secret_key
+      bucket: geodns
+      target: /geodns/builds/test/${CI_PIPELINE_NUMBER}
+      source: dist/*
+      strip_prefix: dist/
+      endpoint: https://minio-ewr1.develooper.com/
+      path_style: true
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 256Mi
+
+  - name: fury-publish
+    image: golang:1.26
+    pull: true
+    depends_on: [goreleaser]
+    environment:
+      FURY_TOKEN:
+        from_secret: fury_test_token
+    commands:
+      - ./scripts/fury-publish ntppool-test
+    when: *release_when
+    backend_options:
+      kubernetes:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 256Mi
