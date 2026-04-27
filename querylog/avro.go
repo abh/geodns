@@ -7,12 +7,11 @@ import (
 	"log"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"golang.org/x/exp/slices"
 
 	"github.com/hamba/avro/v2"
 	"github.com/hamba/avro/v2/ocf"
@@ -246,8 +245,15 @@ func (l *AvroLogger) writer(ctx context.Context) {
 			if err != nil {
 				log.Printf("could not open new avrofile: %s", err)
 			} else {
-				for i, af := range openFiles {
-					if i == 0 || af == currentFile {
+				// Snapshot openFiles before iterating: closeFile mutates it
+				// via slices.Delete, which shifts later entries down and zeroes
+				// the tail — iterating openFiles directly skips files and can
+				// yield a nil entry.
+				mu.Lock()
+				toClose := slices.Clone(openFiles)
+				mu.Unlock()
+				for _, af := range toClose {
+					if af == currentFile {
 						continue
 					}
 					err := closeFile(af)
