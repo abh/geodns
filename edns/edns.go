@@ -9,15 +9,21 @@ import (
 	"codeberg.org/miekg/dns/dnsutil"
 )
 
-// FindOPT returns the OPT record from the Pseudo section of the message, or nil if not found.
-// This replaces the v1 IsEdns0() method.
-func FindOPT(m *dns.Msg) *dns.OPT {
+// HasEDNS reports whether the message carried an OPT RR. When unpacking a
+// message with an OPT RR, dns.Msg.UDPSize is set to at least dns.MinMsgSize.
+func HasEDNS(m *dns.Msg) bool {
+	return m.UDPSize != 0
+}
+
+// Options returns the EDNS0 options from the Pseudo section of the message.
+func Options(m *dns.Msg) []dns.EDNS0 {
+	var opts []dns.EDNS0
 	for _, rr := range m.Pseudo {
-		if opt, ok := rr.(*dns.OPT); ok {
-			return opt
+		if e, ok := rr.(dns.EDNS0); ok {
+			opts = append(opts, e)
 		}
 	}
-	return nil
+	return opts
 }
 
 var sup = &supported{m: make(map[uint16]struct{})}
@@ -51,11 +57,7 @@ func SupportedOption(option uint16) bool {
 // returned Msg is valid to be returned to the client (and should). For some
 // reason this response should not contain a question RR in the question section.
 func Version(req *dns.Msg) (*dns.Msg, error) {
-	opt := FindOPT(req)
-	if opt == nil {
-		return nil, nil
-	}
-	if opt.Version() == 0 {
+	if !HasEDNS(req) || req.Version == 0 {
 		return nil, nil
 	}
 	m := new(dns.Msg)
@@ -63,12 +65,8 @@ func Version(req *dns.Msg) (*dns.Msg, error) {
 	// zero out question section, wtf.
 	m.Question = nil
 
-	o := new(dns.OPT)
-	o.Hdr.Name = "."
-	o.SetVersion(0)
+	// An extended rcode makes the packer emit an OPT RR (with version 0).
 	m.Rcode = dns.RcodeBadVers
-	o.SetRcode(dns.RcodeBadVers)
-	m.Pseudo = []dns.RR{o}
 
 	return m, errors.New("EDNS0 BADVERS")
 }
@@ -90,42 +88,24 @@ The below wasn't from the edns package
 
 */
 
-// SetSizeAndDo adds an OPT record that the reflects the intent from request.
-func SetSizeAndDo(req, m *dns.Msg) *dns.OPT {
-	o := FindOPT(req)
-	if o == nil {
+// SetSizeAndDo sets the EDNS0 fields on m to reflect the intent from req and
+// copies the supported EDNS0 options from req into m. It returns the options
+// added to m, or nil if req didn't use EDNS0.
+func SetSizeAndDo(req, m *dns.Msg) []dns.EDNS0 {
+	if !HasEDNS(req) {
 		return nil
 	}
 
-	if mo := FindOPT(m); mo != nil {
-		mo.Hdr.Name = "."
-		mo.SetVersion(0)
-		mo.SetUDPSize(o.UDPSize())
-		mo.SetRcode(0)        // clear extended RCODE
-		mo.SetZ(0)            // clear Z flags
-		mo.SetSecurity(false) // clear DO bit
+	m.Version = 0
+	m.UDPSize = req.UDPSize
+	m.Z = 0 // clear Z flags
+	m.Security = req.Security
 
-		// Assume if the message m has options set, they are OK and represent what an upstream can do.
-
-		if o.Security() {
-			mo.SetSecurity(true)
-		}
-		return mo
+	opts := SupportedOptions(Options(req))
+	for _, o := range opts {
+		m.Pseudo = append(m.Pseudo, o)
 	}
-
-	// Reuse the request's OPT record and tack it to m.
-	o.Hdr.Name = "."
-	o.SetVersion(0)
-	o.SetRcode(0)        // clear extended RCODE
-	o.SetZ(0)            // clear Z flags
-	o.SetSecurity(false) // clear DO bit
-
-	if len(o.Options) > 0 {
-		o.Options = SupportedOptions(o.Options)
-	}
-
-	m.Pseudo = append(m.Pseudo, o)
-	return o
+	return opts
 }
 
 func SupportedOptions(o []dns.EDNS0) []dns.EDNS0 {

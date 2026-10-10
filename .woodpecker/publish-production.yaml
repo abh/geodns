@@ -4,7 +4,7 @@ when:
 
 steps:
   - name: download
-    image: golang:1.26
+    image: golang:1.27
     pull: true
     depends_on: []
     commands:
@@ -44,7 +44,7 @@ steps:
             memory: 256Mi
 
   - name: fury-publish
-    image: golang:1.26
+    image: golang:1.27
     pull: true
     depends_on: [download]
     environment:

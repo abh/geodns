@@ -261,16 +261,14 @@ func exchangeSubnet(t *testing.T, name string, dnstype uint16, ip string) *dns.M
 
 	dnsutil.SetQuestion(msg, name, dnstype)
 
-	o := new(dns.OPT)
-	o.Hdr.Name = "."
 	e := &dns.SUBNET{
 		Scope:   0,
 		Address: netip.MustParseAddr(ip),
 		Family:  1, // IP4
 		Netmask: 32,
 	}
-	o.Options = append(o.Options, e)
-	msg.Pseudo = append(msg.Pseudo, o)
+	msg.UDPSize = dns.DefaultMsgSize
+	msg.Pseudo = append(msg.Pseudo, e)
 
 	t.Log("msg", msg)
 

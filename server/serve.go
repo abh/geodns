@@ -86,8 +86,8 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 	var ip netip.Addr // EDNS CLIENT SUBNET or real IP
 	var ecs *dns.SUBNET
 
-	if option := edns.FindOPT(req); option != nil {
-		for _, s := range option.Options {
+	if edns.HasEDNS(req) {
+		for _, s := range edns.Options(req) {
 			switch e := s.(type) {
 			case *dns.SUBNET:
 				applog.Println("Got edns-client-subnet", e.Address, e.Family, e.Netmask, e.Scope)
@@ -170,8 +170,8 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 
 	dnsutil.SetReply(m, req)
 
-	if option := edns.SetSizeAndDo(req, m); option != nil {
-		for _, s := range option.Options {
+	if options := edns.SetSizeAndDo(req, m); options != nil {
+		for _, s := range options {
 			switch e := s.(type) {
 			case *dns.NSID:
 				e.Nsid = hex.EncodeToString([]byte(srv.info.ID))
@@ -196,7 +196,7 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 
 		permitDebug := srv.PublicDebugQueries || (realIP.IsValid() && realIP.IsLoopback())
 
-		firstLabel := (strings.Split(qlabel, "."))[0]
+		firstLabel := strings.Split(qlabel, ".")[0]
 
 		if qle != nil {
 			qle.LabelName = firstLabel
@@ -217,7 +217,7 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 
 		if permitDebug && firstLabel == "_health" {
 			if qtype == dns.TypeANY || qtype == dns.TypeTXT {
-				baseLabel := strings.Join((strings.Split(qlabel, "."))[1:], ".")
+				baseLabel := strings.Join(strings.Split(qlabel, ".")[1:], ".")
 				m.Answer = z.HealthRR(qlabel+"."+z.Origin+".", baseLabel)
 				m.Authoritative = true
 				if _, err := m.WriteTo(w); err != nil {
