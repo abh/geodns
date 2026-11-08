@@ -3,6 +3,8 @@
 DIST?=dist/publish
 DISTSUB=2020/05
 
+GEOIP_DIR?=/opt/local/share/GeoIP
+
 test: .PHONY
 	go test -v $(shell go list ./... | grep -v /vendor/)
 
@@ -11,9 +13,9 @@ testrace: .PHONY
 
 docker-test: .PHONY
 	# test that we don't have missing dependencies
-	docker run --rm -v `pwd`:/go/src/github.com/abh/geodns \
-		-v /opt/local/share/GeoIP:/opt/local/share/GeoIP \
-		golang:1.14-alpine3.11 -- \
+	docker run --rm -v "$(CURDIR):/geodns" -w /geodns \
+		-v "$(GEOIP_DIR):/opt/local/share/GeoIP:ro" \
+		golang:1.27.5-alpine3.25 \
 		go test ./...
 
 sign:

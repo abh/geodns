@@ -12,7 +12,7 @@ import (
 	"time"
 
 	dns "codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/dnsutil"
+	"github.com/abh/geodns/v3/edns"
 )
 
 type RegistrationAPI interface {
@@ -147,7 +147,7 @@ func (mm *MuxManager) reload() error {
 				continue
 			}
 
-			(mm.lastRead[zoneName]).hash = sha256
+			mm.lastRead[zoneName].hash = sha256
 
 			mm.addHandler(zoneName, zone)
 		}
@@ -195,8 +195,7 @@ func (mm *MuxManager) setupPgeodnsZone() {
 
 func (mm *MuxManager) setupRootZone() {
 	dns.HandleFunc(".", func(ctx context.Context, w dns.ResponseWriter, r *dns.Msg) {
-		m := new(dns.Msg)
-		dnsutil.SetReply(m, r)
+		m := edns.NewReply(r)
 		m.Rcode = dns.RcodeRefused
 		m.WriteTo(w)
 	})

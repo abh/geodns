@@ -35,6 +35,19 @@ func getQuestionName(z *zones.Zone, fqdn string) string {
 }
 
 func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg, z *zones.Zone) {
+	// The DNS server initially unpacks only the header and question for routing.
+	if len(req.Data) != 0 {
+		if err := req.Unpack(); err != nil {
+			applog.Printf("could not unpack DNS request: %s", err)
+			m := edns.NewReply(req)
+			m.Rcode = dns.RcodeFormatError
+			if _, err := m.WriteTo(w); err != nil {
+				applog.Printf("could not write FORMERR response: %s", err)
+			}
+			return
+		}
+	}
+
 	qrr := req.Question[0]
 	qnamefqdn := qrr.Header().Name
 	qtype := dns.RRToType(qrr)
@@ -125,7 +138,7 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 		targets, netmask, location = z.Options.Targeting.GetTargets(realIP, z.HasClosest)
 	}
 
-	m := &dns.Msg{}
+	m := edns.NewReply(req)
 
 	// setup logging of answers and rcode
 	if qle != nil {
@@ -167,8 +180,6 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 		}
 		return
 	}
-
-	dnsutil.SetReply(m, req)
 
 	if options := edns.SetSizeAndDo(req, m); options != nil {
 		for _, s := range options {
@@ -346,8 +357,7 @@ func (srv *Server) serve(ctx context.Context, w dns.ResponseWriter, req *dns.Msg
 		// if Pack'ing fails the Write fails. Return SERVFAIL.
 		applog.Printf("Error writing packet: %q, %s", err, m)
 		// Handle failed manually - create SERVFAIL response
-		sf := new(dns.Msg)
-		dnsutil.SetReply(sf, req)
+		sf := edns.NewReply(req)
 		sf.Rcode = dns.RcodeServerFailure
 		if _, err := sf.WriteTo(w); err != nil {
 			applog.Printf("error writing SERVFAIL response: %s", err)

@@ -16,6 +16,7 @@ import (
 	"github.com/abh/geodns/v3/appconfig"
 	"github.com/abh/geodns/v3/monitor"
 	"github.com/abh/geodns/v3/targeting"
+	"github.com/abh/geodns/v3/targeting/geoip2"
 	"github.com/abh/geodns/v3/zones"
 )
 
@@ -24,6 +25,15 @@ const (
 )
 
 func TestServe(t *testing.T) {
+	var geoErr error
+	if dir := geoip2.FindDB(); dir != "" {
+		provider, err := geoip2.New(dir)
+		geoErr = err
+		if geoErr == nil {
+			geoErr = targeting.Setup(provider)
+		}
+	}
+
 	serverInfo := &monitor.ServerInfo{}
 
 	srv := NewServer(appconfig.Config, serverInfo)
@@ -48,7 +58,13 @@ func TestServe(t *testing.T) {
 
 	t.Run("Cname", testCname)
 	t.Run("ServingAliases", testServingAliases)
-	t.Run("ServingEDNS", testServingEDNS)
+	t.Run("EDNSReply", testEDNSReply)
+	t.Run("ServingEDNS", func(t *testing.T) {
+		if geoErr != nil {
+			t.Skipf("GeoIP not available: %v", geoErr)
+		}
+		testServingEDNS(t)
+	})
 
 	cancel()
 
@@ -229,6 +245,34 @@ func testServingAliases(t *testing.T) {
 	// so we expect no answer records, just an authority section
 	r = exchange(t, "sub-alias.test.example.org.", dns.TypeNS)
 	assert.Len(t, r.Answer, 0, "aliases don't follow NS records")
+}
+
+func testEDNSReply(t *testing.T) {
+	req := dns.NewMsg("bar.test.example.com.", dns.TypeA)
+	req.UDPSize = dns.DefaultMsgSize
+	req.Security = true
+	req.CompactAnswers = true
+	req.Delegation = true
+	req.Flags = 1
+	req.Pseudo = []dns.RR{&dns.NSID{}}
+
+	reply := dorequest(t, req)
+	require.EqualValues(t, dns.RcodeSuccess, reply.Rcode)
+	require.Len(t, reply.Answer, 1)
+	assert.Equal(t, req.UDPSize, reply.UDPSize)
+	assert.True(t, reply.Security)
+	assert.False(t, reply.CompactAnswers)
+	assert.False(t, reply.Delegation)
+	assert.Zero(t, reply.Flags)
+	require.Len(t, reply.Pseudo, 1)
+	assert.IsType(t, &dns.NSID{}, reply.Pseudo[0])
+
+	req.Version = 1
+	reply = dorequest(t, req)
+	assert.EqualValues(t, dns.RcodeBadVers, reply.Rcode)
+	assert.Zero(t, reply.Version)
+	assert.Empty(t, reply.Question)
+	assert.Empty(t, reply.Answer)
 }
 
 func testServingEDNS(t *testing.T) {

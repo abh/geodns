@@ -5,6 +5,8 @@ steps:
   - name: test
     image: harbor.ntppool.org/dev/woodpecker-std/go-test:v1
     settings:
+      env:
+        GOTOOLCHAIN: auto
       before:
         - ./scripts/download-test-geoip
 
@@ -14,6 +16,8 @@ steps:
     settings:
       name: geodns
       extra_branches: [avro]
+      env:
+        GOTOOLCHAIN: auto
 
   - name: docker
     image: harbor.ntppool.org/dev/woodpecker-std/docker:v1

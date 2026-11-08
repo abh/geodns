@@ -52,6 +52,20 @@ func SupportedOption(option uint16) bool {
 	return ok
 }
 
+// NewReply creates a reply that can carry EDNS options selected by the caller.
+func NewReply(req *dns.Msg) *dns.Msg {
+	return dnsutil.SetReply(&dns.Msg{
+		MsgHeader: dns.MsgHeader{
+			ID:               req.ID,
+			Opcode:           req.Opcode,
+			RecursionDesired: req.RecursionDesired,
+			CheckingDisabled: req.CheckingDisabled,
+			Security:         req.Security,
+		},
+		Question: req.Question,
+	})
+}
+
 // Version checks the EDNS version in the request. If error
 // is nil everything is OK and we can invoke the plugin. If non-nil, the
 // returned Msg is valid to be returned to the client (and should). For some
@@ -60,8 +74,7 @@ func Version(req *dns.Msg) (*dns.Msg, error) {
 	if !HasEDNS(req) || req.Version == 0 {
 		return nil, nil
 	}
-	m := new(dns.Msg)
-	dnsutil.SetReply(m, req)
+	m := NewReply(req)
 	// zero out question section, wtf.
 	m.Question = nil
 
@@ -98,7 +111,9 @@ func SetSizeAndDo(req, m *dns.Msg) []dns.EDNS0 {
 
 	m.Version = 0
 	m.UDPSize = req.UDPSize
-	m.Z = 0 // clear Z flags
+	m.Flags = 0
+	m.CompactAnswers = false
+	m.Delegation = false
 	m.Security = req.Security
 
 	opts := SupportedOptions(Options(req))
