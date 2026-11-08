@@ -1,8 +1,4 @@
 version: 2
-before:
-  hooks:
-    - go mod tidy
-    - go generate ./...
 builds:
   - id: geodns
     env:
@@ -31,7 +27,7 @@ archives:
 checksum:
   name_template: "checksums.txt"
 snapshot:
-  version_template: '{{ .Tag }}{{ if index .Env "DRONE_BUILD_NUMBER" }}-{{ .Env.DRONE_BUILD_NUMBER }}{{ end }}'
+  version_template: '{{ .Tag }}{{ if index .Env "CI_PIPELINE_NUMBER" }}-{{ .Env.CI_PIPELINE_NUMBER }}{{ end }}'
 changelog:
   sort: asc
   filters:
