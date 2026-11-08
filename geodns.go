@@ -61,6 +61,7 @@ var (
 	flaglog         = flag.Bool("log", false, "be more verbose")
 	flagcpus        = flag.Int("cpus", 0, "Set the maximum number of CPUs to use")
 	flagLogFile     = flag.String("logfile", "", "log to file")
+	flagCrashLog    = flag.String("crashlog", "", "also write fatal errors and panics to this file (appended)")
 
 	flagShowVersion = flag.Bool("version", false, "Show GeoDNS version")
 
@@ -136,6 +137,12 @@ func main() {
 
 	if *flagcpus > 0 {
 		runtime.GOMAXPROCS(*flagcpus)
+	}
+
+	if len(*flagCrashLog) > 0 {
+		if err := setCrashOutput(*flagCrashLog); err != nil {
+			log.Fatalf("crashlog: %s", err)
+		}
 	}
 
 	log.Printf("Starting geodns %s\n", version.Version())

@@ -31,4 +31,18 @@ fi
 
 ulimit -n 64000
 
-exec softlimit -d500000000 ./geodns $INTERFACE $ID --config="$CONFIG" $XARGS
+# geodns appends fatal errors and panics (with the full goroutine dump)
+# to crash.log. The directory is outside /var/log/geodns because
+# multilog writes there as nobody, and geodns writes this file as root.
+# Save a non-empty one from the previous run and keep the two most
+# recent.
+CRASHDIR=/var/log/geodns-crash
+mkdir -p $CRASHDIR
+if [ -s $CRASHDIR/crash.log ]; then
+  mv $CRASHDIR/crash.log $CRASHDIR/crash-`date -u +%Y%m%dT%H%M%SZ`.log
+fi
+ls -1t $CRASHDIR/crash-*.log 2>/dev/null | tail -n +3 | while read f; do
+  rm -f "$f"
+done
+
+exec softlimit -d500000000 ./geodns $INTERFACE $ID --config="$CONFIG" --crashlog=$CRASHDIR/crash.log $XARGS
