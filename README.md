@@ -84,7 +84,17 @@ Check configuration file, parse zone files and exit
 
 * -interface="*"
 
-Comma separated IPs to listen on for DNS requests.
+Comma separated IP addresses to listen on for DNS requests. With the default `*`
+GeoDNS listens on all loopback and global unicast addresses of the host and
+periodically re-enumerates them (see `-interface-rescan`).
+
+* -interface-rescan=60s
+
+With `-interface "*"`, how often to re-enumerate the host's addresses.
+Listeners are opened on new addresses, closed on removed ones, and binds that
+failed (for example an IPv6 address still in DAD) are retried instead of
+stopping the server. `0` disables rescanning; addresses are then only
+enumerated at startup. Ignored when `-interface` lists explicit addresses.
 
 * -port="53"
 

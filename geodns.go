@@ -21,8 +21,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
-	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -54,10 +52,11 @@ var (
 	flagconfig      = flag.String("config", "./dns/", "directory of zone files")
 	flagconfigfile  = flag.String("configfile", "geodns.conf", "filename of config file (in 'config' directory)")
 	flagcheckconfig = flag.Bool("checkconfig", false, "check configuration and exit")
-	flagidentifier  = flag.String("identifier", "", "identifier (hostname, pop name or similar)")
+	flagidentifier  = flag.String("identifier", "", "identifier (hostname, pop name or similar) (default IP address of first non-localhost interface)")
 	flaginter       = flag.String("interface", "*", "set the listener address")
 	flagport        = flag.String("port", "53", "default port number")
-	flaghttp        = flag.String("http", ":8053", "http listen address (:8053)")
+	flagrescan      = flag.Duration("interface-rescan", 60*time.Second, "with -interface '*', listener address re-enumeration interval, in seconds (0 to disable)")
+	flaghttp        = flag.String("http", ":8053", "http listen address")
 	flaglog         = flag.Bool("log", false, "be more verbose")
 	flagcpus        = flag.Int("cpus", 0, "Set the maximum number of CPUs to use")
 	flagLogFile     = flag.String("logfile", "", "log to file")
@@ -192,24 +191,17 @@ func main() {
 		return nil
 	})
 
-	if *flaginter == "*" {
-		addrs, _ := net.InterfaceAddrs()
-		ips := make([]string, 0)
-		for _, addr := range addrs {
-			prefix, err := netip.ParsePrefix(addr.String())
-			if err != nil {
-				continue
-			}
-			ip := prefix.Addr()
-			if !(ip.IsLoopback() || ip.IsGlobalUnicast()) {
-				continue
-			}
-			ips = append(ips, ip.String())
-		}
-		*flaginter = strings.Join(ips, ",")
-	}
+	// with "*" the addresses are enumerated now and then re-enumerated
+	// periodically by watchAddrs (below) to pick up added or removed addresses
+	rescanAddrs := *flaginter == "*"
 
-	inter := getInterfaces()
+	var inter []string
+	if rescanAddrs {
+		inter = parseInterfaces(enumerateAddrs())
+	} else {
+		inter = parseInterfaces(*flaginter)
+	}
+	setServerInfoIP(inter)
 
 	if len(appconfig.Config.GeoIPDirectory()) > 0 {
 		geoProvider, err := geoip2.New(appconfig.Config.GeoIPDirectory())
@@ -261,11 +253,20 @@ func main() {
 		return nil
 	})
 
-	for _, host := range inter {
-		host := host
+	if rescanAddrs {
 		g.Go(func() error {
-			return srv.ListenAndServe(ctx, host)
+			// bind failures are logged and retried on the next rescan
+			watchAddrs(ctx, *flagrescan, func() {
+				srv.SetListenAddrs(parseInterfaces(enumerateAddrs()))
+			})
+			return nil
 		})
+	} else {
+		for _, host := range inter {
+			g.Go(func() error {
+				return srv.ListenAndServe(ctx, host)
+			})
+		}
 	}
 
 	g.Go(func() error {

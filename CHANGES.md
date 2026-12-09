@@ -1,5 +1,11 @@
 # GeoDNS Changelog
 
+## Unreleased
+- With `-interface "*"` (the default), listen addresses are re-enumerated
+  periodically (new `-interface-rescan` flag, default 60s, 0 disables):
+  new addresses get listeners, removed addresses are closed, and bind
+  failures are logged and retried instead of shutting down the server.
+
 ## 3.4.1 December 2024
 - Update Go to 1.23.4 and package dependencies
 
