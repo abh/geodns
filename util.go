@@ -3,15 +3,21 @@ package main
 import (
 	"log"
 	"net"
+	"net/netip"
 	"strings"
 )
 
-func getInterfaces() []string {
-
+// parseInterfaces parses a comma separated list of addresses (with or
+// without port) and returns a de-duplicated list of host:port strings,
+// using the -port flag when no port is specified.
+func parseInterfaces(spec string) []string {
 	var inter []string
 	uniq := make(map[string]bool)
 
-	for _, host := range strings.Split(*flaginter, ",") {
+	for _, host := range strings.Split(spec, ",") {
+		if len(host) == 0 {
+			continue
+		}
 		ip, port, err := net.SplitHostPort(host)
 		if err != nil {
 			switch {
@@ -40,6 +46,21 @@ func getInterfaces() []string {
 		}
 		uniq[host] = true
 
+		inter = append(inter, host)
+	}
+
+	return inter
+}
+
+// setServerInfoIP sets the server ID and IP (if not already set) from
+// the first non-localhost interface.
+func setServerInfoIP(inter []string) {
+	for _, host := range inter {
+		ip, _, err := net.SplitHostPort(host)
+		if err != nil {
+			continue
+		}
+
 		// default to the first interfaces
 		// todo: skip 127.0.0.1 and ::1 ?
 
@@ -50,11 +71,29 @@ func getInterfaces() []string {
 			if len(serverInfo.IP) == 0 {
 				serverInfo.IP = ip
 			}
+			return
 		}
-
-		inter = append(inter, host)
-
 	}
+}
 
-	return inter
+// enumerateAddrs returns the loopback and global unicast addresses
+// currently configured on the host, as a comma separated list.
+func enumerateAddrs() string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		log.Printf("could not list interface addresses: %s", err)
+	}
+	ips := make([]string, 0)
+	for _, addr := range addrs {
+		prefix, err := netip.ParsePrefix(addr.String())
+		if err != nil {
+			continue
+		}
+		ip := prefix.Addr()
+		if !(ip.IsLoopback() || ip.IsGlobalUnicast()) {
+			continue
+		}
+		ips = append(ips, ip.String())
+	}
+	return strings.Join(ips, ",")
 }
