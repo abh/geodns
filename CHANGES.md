@@ -1,5 +1,12 @@
 # GeoDNS Changelog
 
+## Unreleased
+
+- Thanks to Sean Burford for tracking down why GeoDNS ignored EDNS Client Subnet
+  after the DNS library migration and for sending a fix with regression tests.
+  We used his report to finish the fix with a different AI-generated patch.
+  [Issue #149](https://github.com/abh/geodns/issues/149) · [PR #150](https://github.com/abh/geodns/pull/150)
+
 ## 3.4.1 December 2024
 - Update Go to 1.23.4 and package dependencies
 

@@ -59,6 +59,7 @@ func TestServe(t *testing.T) {
 	t.Run("Cname", testCname)
 	t.Run("ServingAliases", testServingAliases)
 	t.Run("EDNSReply", testEDNSReply)
+	t.Run("ClientSubnet", testClientSubnet)
 	t.Run("ServingEDNS", func(t *testing.T) {
 		if geoErr != nil {
 			t.Skipf("GeoIP not available: %v", geoErr)
@@ -273,6 +274,20 @@ func testEDNSReply(t *testing.T) {
 	assert.Zero(t, reply.Version)
 	assert.Empty(t, reply.Question)
 	assert.Empty(t, reply.Answer)
+}
+
+func testClientSubnet(t *testing.T) {
+	const clientIP = "192.0.2.42"
+	reply := exchangeSubnet(t, "_country.pgeodns.", dns.TypeTXT, clientIP)
+	require.Len(t, reply.Answer, 1)
+	answer := reply.Answer[0].(*dns.TXT)
+	require.GreaterOrEqual(t, len(answer.Txt), 2)
+	assert.Equal(t, clientIP, answer.Txt[1])
+
+	require.Len(t, reply.Pseudo, 1)
+	subnet := reply.Pseudo[0].(*dns.SUBNET)
+	assert.Equal(t, clientIP, subnet.Address.String())
+	assert.EqualValues(t, 32, subnet.Netmask)
 }
 
 func testServingEDNS(t *testing.T) {
