@@ -1,9 +1,23 @@
-beta4_key=
-beta6_key=
-beta4_url=https://www.beta.grundclock.com/monitor
-beta6_url=https://www.beta.grundclock.com/monitor
+# Options for geodns, read by the geodns systemd service.
+#
+# GEODNS_OPTS is appended to "geodns -config=/etc/geodns/". Separate
+# flags with spaces. Useful flags, with examples:
+#
+#   -identifier=ns1,group1   server name, optionally followed by groups
+#   -interface=192.0.2.10,192.0.2.11
+#                            addresses to listen on (default: all)
+#   -port=53                 DNS port (default 53)
+#   -http=192.0.2.10:8053    HTTP address for metrics and status
+#                            (default :8053, all interfaces)
+#   -crashlog=/var/log/geodns/crash.log
+#                            also write fatal errors and panics here
+#   -log                     more verbose logging
+#
+# Example:
+#   GEODNS_OPTS="-identifier=ns1 -interface=192.0.2.10 -http=192.0.2.10:8053"
+#
+# geodns can only write to /var/lib/geodns (the working directory) and
+# /var/log/geodns. Other paths need a ReadWritePaths= setting in a
+# drop-in; add one with "systemctl edit geodns".
 
-prod4_key=
-prod6_key=
-prod4_url=https://api.ntppool.org/monitor
-prod6_url=https://api.ntppool.org/monitor
+GEODNS_OPTS=""

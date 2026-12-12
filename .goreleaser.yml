@@ -27,7 +27,7 @@ archives:
 checksum:
   name_template: "checksums.txt"
 snapshot:
-  version_template: '{{ .Tag }}{{ if index .Env "CI_PIPELINE_NUMBER" }}-{{ .Env.CI_PIPELINE_NUMBER }}{{ end }}'
+  version_template: '{{ incpatch .Version }}-pre{{ if index .Env "CI_PIPELINE_NUMBER" }}{{ .Env.CI_PIPELINE_NUMBER }}{{ else }}0{{ end }}'
 changelog:
   sort: asc
   filters:
@@ -42,8 +42,6 @@ nfpms:
     # Defaults to `ProjectName`.
     package_name: geodns
 
-    # release: {{ if index .Env "DRONE_BUILD_NUMBER" }}{{ .Env.DRONE_BUILD_NUMBER }}{{ else }}1{{ end }}
-
     vendor: NTP Pool Project
     homepage: https://www.ntppool.org/
     maintainer: Ask Bjørn Hansen <ask@develooper.com>
@@ -57,16 +55,27 @@ nfpms:
     bindir: /usr/bin
     contents:
       - src: "scripts/geodns.service"
-        dst: "/etc/systemd/system/geodns.service"
+        dst: "/usr/lib/systemd/system/geodns.service"
 
       - src: "scripts/defaults"
-        dst: "/etc/default/geodns.sample"
+        dst: "/etc/default/geodns"
+        type: config|noreplace
+
+      - dst: "/etc/geodns"
+        type: dir
+        file_info:
+          mode: 0755
+
+      - src: "dns/geodns.conf.sample"
+        dst: "/etc/geodns/geodns.conf.sample"
         type: config
 
     scripts:
+      preinstall: scripts/preinstall.sh
       postinstall: scripts/postinstall.sh
+      preremove: scripts/preremove.sh
 
-    overrides:
-      rpm:
-        #file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Arch }}"
-        # {{ if index .Env "DRONE_BUILD_NUMBER" }}-{{ .Env.DRONE_BUILD_NUMBER }}{{ end }}
+    apk:
+      scripts:
+        preupgrade: scripts/preinstall.sh
+        postupgrade: scripts/postinstall.sh

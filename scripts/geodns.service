@@ -1,12 +1,26 @@
 [Unit]
 Description=GeoDNS server
+Documentation=https://github.com/abh/geodns
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=simple
+User=geodns
+Group=geodns
 EnvironmentFile=-/etc/default/geodns
-ExecStart=/usr/bin/geodns
+ExecStart=/usr/bin/geodns -config=/etc/geodns/ $GEODNS_OPTS
+WorkingDirectory=/var/lib/geodns
+StateDirectory=geodns
+LogsDirectory=geodns
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitNOFILE=65536
 Restart=always
-TimeoutStartSec=10
 RestartSec=10
 
 [Install]

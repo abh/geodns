@@ -2,7 +2,6 @@
 dist/
 .DS_Store
 /geodns
-/REVISION
 /run
 .idea
 /dns/geodns.conf

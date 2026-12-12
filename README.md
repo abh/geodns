@@ -15,9 +15,55 @@ forum.
 
 ## Installation
 
-Release builds are available in a yum repository at
-`https://pkgs.ntppool.org/yum/` and apt (debian, ubuntu) packages at
-`https://pkgs.ntppool.org/apt/`.
+Release builds are available as rpm and deb packages. Set up the yum
+or apt repository (production or test) as described at
+[builds.ntppool.dev/repo/](https://builds.ntppool.dev/repo/), then
+install the `geodns` package:
+
+```sh
+sudo apt update && sudo apt install geodns   # Debian, Ubuntu
+sudo dnf install geodns                      # Enterprise Linux
+```
+
+Tarballs for Linux, FreeBSD and macOS are at
+[builds.ntppool.dev/geodns/builds/](https://builds.ntppool.dev/geodns/builds/).
+
+### Running from the package
+
+The package installs a systemd service that runs geodns as the `geodns`
+user. It doesn't enable or start the service.
+
+Put `geodns.conf` and the zone files in `/etc/geodns/`. Start from the
+sample configuration:
+
+```sh
+sudo cp /etc/geodns/geodns.conf.sample /etc/geodns/geodns.conf
+```
+
+Extra command line flags go in `GEODNS_OPTS` in `/etc/default/geodns`;
+the file lists the useful ones. Then enable and start the service and
+check the logs:
+
+```sh
+sudo systemctl enable --now geodns
+journalctl -u geodns
+```
+
+geodns runs in `/var/lib/geodns`, so relative paths in `geodns.conf`
+(like the sample's `log/queries.log`) end up there. It can also write to
+`/var/log/geodns`. Other paths need a `ReadWritePaths=` setting, added
+with `sudo systemctl edit geodns`.
+
+Upgrading the package doesn't restart geodns. Run
+`sudo systemctl restart geodns` (or have your configuration management
+do it) to use the new version.
+
+The 3.4.x and older packages ran geodns as root and, without a drop-in,
+read the configuration and zone files from `/dns/`. After upgrading
+from them, move the files to `/etc/geodns/`, make sure the `geodns`
+user can read them, and check the paths in `geodns.conf` before you
+restart geodns. Until then the old geodns keeps running, but a reboot
+starts the new service.
 
 ### From source
 
