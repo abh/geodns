@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/abh/geodns/v3/applog"
 	"github.com/abh/geodns/v3/health"
 	"github.com/abh/geodns/v3/targeting"
 	"github.com/abh/geodns/v3/targeting/geo"
@@ -161,15 +160,11 @@ func (zone *Zone) addSOA() {
 
 	primaryNs := "ns." + zone.Origin + "."
 
-	// log.Println("LABEL", label)
-
 	if label == nil {
-		log.Println(zone.Origin, "doesn't have any 'root' records,",
-			"you should probably add some NS records")
 		label = zone.AddLabel("")
 	}
 
-	if record, ok := label.Records[dns.TypeNS]; ok {
+	if record := label.Records[dns.TypeNS]; len(record) > 0 {
 		primaryNs = record[0].RR.(*dns.NS).Ns
 	}
 
@@ -321,28 +316,6 @@ func (z *Zone) SetLocations() {
 				}
 			}
 		}
-	}
-}
-
-func (z *Zone) addHealthReference(l *Label, data interface{}) {
-	// First safely get rid of any old test. As label tests
-	// should never run this should never be executed
-	// if l.Test != nil {
-	// 	l.Test.Stop()
-	// 	l.Test = nil
-	// }
-
-	if data == nil {
-		return
-	}
-
-	if i, ok := data.(map[string]interface{}); ok {
-		tester, err := health.NewReferenceFromMap(i)
-		if err != nil {
-			applog.Printf("Could not setup reference to health check: %s", err)
-			return
-		}
-		l.Test = tester
 	}
 }
 

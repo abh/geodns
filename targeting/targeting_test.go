@@ -30,6 +30,11 @@ func TestTargetParse(t *testing.T) {
 		t.Fail()
 	}
 
+	_, err = ParseTargets("planet @ galaxy")
+	if err == nil || err.Error() != "unknown targeting option 'planet'\nunknown targeting option 'galaxy'" {
+		t.Errorf("expected both unknown options in the error, got %v", err)
+	}
+
 	tests := [][]string{
 		{"@ continent country asn", "@ continent country asn"},
 		{"asn country", "country asn"},

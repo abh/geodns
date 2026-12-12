@@ -1,6 +1,7 @@
 package targeting
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/netip"
@@ -34,10 +35,29 @@ func Geo() geo.Provider {
 	return g
 }
 
+// NeedsLocation reports whether targeting t, or the "closest" option,
+// needs location (city) data from the geo provider.
+func (t TargetOptions) NeedsLocation(hasClosest bool) bool {
+	return t&(TargetRegion|TargetRegionGroup) > 0 || hasClosest
+}
+
+// NeedsCountry reports whether targeting t needs country data from the
+// geo provider. Location data includes the country, so it's only needed
+// when NeedsLocation is false.
+func (t TargetOptions) NeedsCountry() bool {
+	return t&(TargetCountry|TargetContinent) > 0
+}
+
+// NeedsASN reports whether targeting t needs ASN data from the geo
+// provider.
+func (t TargetOptions) NeedsASN() bool {
+	return t&TargetASN > 0
+}
+
 func (t TargetOptions) getGeoTargets(ip netip.Addr, hasClosest bool) ([]string, int, *geo.Location) {
 	targets := make([]string, 0)
 
-	if t&TargetASN > 0 {
+	if t.NeedsASN() {
 		asn, _, err := g.GetASN(ip)
 		if err != nil {
 			log.Printf("GetASN error: %s", err)
@@ -51,7 +71,7 @@ func (t TargetOptions) getGeoTargets(ip netip.Addr, hasClosest bool) ([]string, 
 	var netmask int
 	var location *geo.Location
 
-	if t&TargetRegion > 0 || t&TargetRegionGroup > 0 || hasClosest {
+	if t.NeedsLocation(hasClosest) {
 		var err error
 		location, err = g.GetLocation(ip)
 		if location == nil || err != nil {
@@ -64,7 +84,7 @@ func (t TargetOptions) getGeoTargets(ip netip.Addr, hasClosest bool) ([]string, 
 		regionGroup = location.RegionGroup
 		// continent, regionGroup, region, netmask,
 
-	} else if t&TargetCountry > 0 || t&TargetContinent > 0 {
+	} else if t.NeedsCountry() {
 		country, continent, netmask = g.GetCountry(ip)
 	}
 
@@ -144,7 +164,10 @@ func (t TargetOptions) String() string {
 	return strings.Join(targets, " ")
 }
 
+// ParseTargets parses a space separated list of targeting options. The
+// error reports every unknown option; the known ones are still returned.
 func ParseTargets(v string) (tgt TargetOptions, err error) {
+	var errs []error
 	targets := strings.Split(v, " ")
 	for _, t := range targets {
 		var x TargetOptions
@@ -164,9 +187,9 @@ func ParseTargets(v string) (tgt TargetOptions, err error) {
 		case "ip":
 			x = TargetIP
 		default:
-			err = fmt.Errorf("unknown targeting option '%s'", t)
+			errs = append(errs, fmt.Errorf("unknown targeting option '%s'", t))
 		}
 		tgt = tgt | x
 	}
-	return
+	return tgt, errors.Join(errs...)
 }

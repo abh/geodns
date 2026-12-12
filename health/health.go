@@ -1,6 +1,7 @@
 package health
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/abh/geodns/v3/typeutil"
@@ -27,15 +28,24 @@ func (hr *HealthReference) String() string {
 	return hr.name
 }
 
+// ErrNameRequired is returned by NewReferenceFromMap when the health check
+// reference has neither a name nor a type.
+var ErrNameRequired = errors.New("name or type required")
+
 func NewReferenceFromMap(i map[string]interface{}) (HealthTester, error) {
 	var name, ts string
+	var err error
 
 	if ti, ok := i["type"]; ok {
-		ts = typeutil.ToString(ti)
+		if ts, err = typeutil.String(ti); err != nil {
+			return nil, fmt.Errorf("type: %w", err)
+		}
 	}
 
 	if ni, ok := i["name"]; ok {
-		name = typeutil.ToString(ni)
+		if name, err = typeutil.String(ni); err != nil {
+			return nil, fmt.Errorf("name: %w", err)
+		}
 	}
 
 	if len(name) == 0 {
@@ -43,7 +53,7 @@ func NewReferenceFromMap(i map[string]interface{}) (HealthTester, error) {
 	}
 
 	if len(name) == 0 {
-		return nil, fmt.Errorf("name or type required")
+		return nil, ErrNameRequired
 	}
 
 	tester := &HealthReference{name: name}
