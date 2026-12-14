@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- With `-interface "*"` (the default), listen addresses are re-enumerated
+  periodically (new `-interface-rescan` flag, default 60s, 0 disables):
+  new addresses get listeners, removed addresses are closed, and bind
+  failures are logged and retried instead of shutting down the server.
+
 - Thanks to Sean Burford for tracking down why GeoDNS ignored EDNS Client Subnet
   after the DNS library migration and for sending a fix with regression tests.
   We used his report to finish the fix with a different AI-generated patch.
