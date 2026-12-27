@@ -1,11 +1,30 @@
 package zones
 
 import (
+	"net/netip"
 	"regexp"
 	"testing"
 
 	dns "codeberg.org/miekg/dns"
 )
+
+func TestIPv6TargetLabels(t *testing.T) {
+	z := NewZone("example.com")
+	problems := z.parse([]byte(`{"targeting":"ip","data":{
+		` + checkApex + `,
+		"www.[2001:0DB8:0001:0:0:0:0:2]":{"a":[["192.0.2.1"]]},
+		"[2001:db8:0001:0:0:0:0:0]":{"a":[["192.0.2.2"]]}
+	}}`))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	targets, _, _ := z.Options.Targeting.GetTargets(netip.MustParseAddr("2001:db8:1::2"), false)
+	for _, name := range []string{"www", ""} {
+		if m := z.findFirstLabel(name, targets, []uint16{dns.TypeA}); m == nil || m.Type != dns.TypeA {
+			t.Errorf("no A record for %q with targets %v", name, targets)
+		}
+	}
+}
 
 func TestExampleComZone(t *testing.T) {
 	t.Log("example com")

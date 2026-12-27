@@ -184,6 +184,12 @@ func TestCheck(t *testing.T) {
 			serverLoads: true,
 		},
 		{
+			name:        "equivalent IPv6 targets",
+			zone:        `{"targeting":"ip","data":{` + checkApex + `, "www.[2001:0db8::1]": {"a": [["192.0.2.1"]]}, "www.[2001:db8::1]": {"a": [["192.0.2.2"]]}}}`,
+			want:        []string{"label 'www.[2001:db8::1]': replaces another label with the same IPv6 target"},
+			serverLoads: true,
+		},
+		{
 			name:        "labels that differ only in case",
 			zone:        `{"data": {` + checkApex + `, "WWW": {"a": [["192.0.2.1"]]}, "www": {"a": [["192.0.2.2"]]}}}`,
 			want:        []string{"label 'www': replaces another label that differs only in case"},
