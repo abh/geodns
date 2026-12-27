@@ -335,6 +335,18 @@ func (zr *zoneReader) readLogging(v any) {
 	zr.zone.Logging = logging
 }
 
+func normalizeIPv6Target(label string) (string, bool) {
+	prefix, target, ok := strings.Cut(label, "[")
+	if !ok || (prefix != "" && !strings.HasSuffix(prefix, ".")) || !strings.HasSuffix(target, "]") {
+		return label, false
+	}
+	ip, err := netip.ParseAddr(strings.TrimSuffix(target, "]"))
+	if err != nil || !ip.Is6() {
+		return label, false
+	}
+	return prefix + "[" + ip.String() + "]", true
+}
+
 func (zr *zoneReader) readData(data map[string]any) {
 	zone := zr.zone
 
@@ -345,11 +357,19 @@ func (zr *zoneReader) readData(data map[string]any) {
 			continue
 		}
 
-		if _, ok := zone.Labels[strings.ToLower(dk)]; ok {
-			// keys are sorted, so the uppercase spelling is replaced
-			zr.warnAt(lat, "replaces another label that differs only in case")
+		key := strings.ToLower(dk)
+		var ipv6 bool
+		if zone.Options.Targeting&targeting.TargetIP != 0 {
+			key, ipv6 = normalizeIPv6Target(key)
 		}
-		label := zone.AddLabel(dk)
+		if _, ok := zone.Labels[key]; ok {
+			if ipv6 {
+				zr.warnAt(lat, "replaces another label with the same IPv6 target")
+			} else {
+				zr.warnAt(lat, "replaces another label that differs only in case")
+			}
+		}
+		label := zone.AddLabel(key)
 
 		name := zone.Origin + "."
 		if len(dk) > 0 {
